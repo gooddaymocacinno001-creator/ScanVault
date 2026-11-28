@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">ScanVault</string>
+    <string name="tagline">Pemindai Dokumen Offline &amp; Brankas Terenkripsi</string>
+    <string name="nav_documents">Dokumen</string>
+    <string name="nav_scan">Pindai</string>
+    <string name="nav_ocr_export">OCR &amp; Ekspor</string>
+    <string name="nav_security">Keamanan</string>
+    <string name="empty_vault_title">Belum Ada Dokumen Dipindai</string>
+    <string name="empty_vault_subtitle">Pindai dokumen dengan kamera atau impor dari galeri secara offline. Semua hasil diluruskan otomatis dan dienkripsi AES-256-GCM.</string>
+    <string name="offline_banner">Mode Offline 100% Lokal — Scan, OCR &amp; Ekspor PDF/DOCX berjalan di perangkat</string>
+    <string name="auto_saved_gallery">JPG otomatis tersimpan ke Galeri (Pictures/ScanVault)</string>
+</resources>

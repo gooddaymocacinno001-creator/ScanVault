@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "VaultSecurityConfig": {
+      "title": "VaultSecurityConfig",
+      "description": "End-to-end encryption key derivation metadata and lock settings for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "saltBase64": { "type": "string", "description": "Random PBKDF2 salt encoded in Base64." },
+        "keyVerifierHash": { "type": "string", "description": "SHA-256 verification digest of derived key." },
+        "kdfIterations": { "type": "integer", "description": "PBKDF2-HMAC-SHA256 iteration count." },
+        "cipherSuite": { "type": "string", "description": "Symmetric cipher suite identifier (AES-256-GCM)." },
+        "autoLockEnabled": { "type": "boolean", "description": "Whether vault passphrase lock is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of update." }
+      },
+      "required": ["userId", "saltBase64", "keyVerifierHash", "kdfIterations", "cipherSuite", "autoLockEnabled", "createdAt", "updatedAt"]
+    },
+    "DocumentFolder": {
+      "title": "DocumentFolder",
+      "description": "Folder for organizing scanned documents.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Folder display name." },
+        "colorHex": { "type": "string", "description": "Folder accent hex color." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of update." }
+      },
+      "required": ["userId", "name", "colorHex", "createdAt", "updatedAt"]
+    },
+    "ScannedDocument": {
+      "title": "ScannedDocument",
+      "description": "Scanned document container with E2EE OCR payload and sync metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Document title." },
+        "folderId": { "type": "string", "description": "Optional parent folder ID." },
+        "pageCount": { "type": "integer", "description": "Number of scanned pages." },
+        "encryptedOcrText": { "type": "string", "description": "AES-256-GCM Base64 ciphertext of combined OCR text." },
+        "encryptedOcrIv": { "type": "string", "description": "Base64 12-byte GCM IV for OCR text." },
+        "encryptedTitle": { "type": "string", "description": "Optional AES-256-GCM Base64 ciphertext of private title." },
+        "encryptedTitleIv": { "type": "string", "description": "Base64 12-byte GCM IV for private title." },
+        "cipherUsed": { "type": "string", "description": "Encryption mode identifier." },
+        "vaultProtected": { "type": "boolean", "description": "Whether document is protected behind vault passphrase." },
+        "ocrWordCount": { "type": "integer", "description": "Word count extracted via OCR." },
+        "tags": { "type": "array", "description": "Up to 10 short document tags." },
+        "cloudTarget": { "type": "string", "description": "Last third-party cloud export destination." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of update." }
+      },
+      "required": ["userId", "title", "pageCount", "cipherUsed", "vaultProtected", "ocrWordCount", "tags", "createdAt", "updatedAt"]
+    },
+    "ScannedPage": {
+      "title": "ScannedPage",
+      "description": "Single scanned and enhanced page belonging to a ScannedDocument.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "documentId": { "type": "string", "description": "Parent ScannedDocument ID." },
+        "pageIndex": { "type": "integer", "description": "Zero-based page index." },
+        "filterMode": { "type": "string", "description": "Applied CamScanner filter mode." },
+        "rotationDegrees": { "type": "integer", "description": "Page rotation in degrees (0, 90, 180, 270)." },
+        "encryptedImageBase64": { "type": "string", "description": "AES-256-GCM encrypted compact JPEG sync copy." },
+        "encryptedImageIv": { "type": "string", "description": "Base64 12-byte GCM IV for page image." },
+        "encryptedPageOcr": { "type": "string", "description": "AES-256-GCM encrypted OCR text for this page." },
+        "encryptedPageOcrIv": { "type": "string", "description": "Base64 12-byte GCM IV for page OCR." },
+        "widthPx": { "type": "integer", "description": "Edited page width in pixels." },
+        "heightPx": { "type": "integer", "description": "Edited page height in pixels." },
+        "savedToGallery": { "type": "boolean", "description": "Whether edited JPG was auto-saved to device gallery." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of update." }
+      },
+      "required": ["userId", "documentId", "pageIndex", "filterMode", "rotationDegrees", "widthPx", "heightPx", "savedToGallery", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/security/{configId}": {
+      "schema": { "$ref": "#/entities/VaultSecurityConfig" },
+      "description": "User E2EE vault configuration."
+    },
+    "/users/{userId}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/DocumentFolder" },
+      "description": "User document folders."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/ScannedDocument" },
+      "description": "User scanned documents."
+    },
+    "/users/{userId}/documents/{documentId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/ScannedPage" },
+      "description": "Pages inside a scanned document."
+    }
+  }
+}

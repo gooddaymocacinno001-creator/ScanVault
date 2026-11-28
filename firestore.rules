@@ -1,0 +1,162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSecurityConfig(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.saltBase64 is string && data.saltBase64.size() >= 12 && data.saltBase64.size() <= 64 &&
+             data.keyVerifierHash is string && data.keyVerifierHash.size() >= 32 && data.keyVerifierHash.size() <= 128 &&
+             data.kdfIterations is int && data.kdfIterations >= 100000 && data.kdfIterations <= 500000 &&
+             data.cipherSuite is string && data.cipherSuite == 'AES-256-GCM' &&
+             data.autoLockEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFolder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 10 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDocument(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 128)) &&
+             data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 100 &&
+             (!('encryptedOcrText' in data) || (data.encryptedOcrText is string && data.encryptedOcrText.size() <= 120000)) &&
+             (!('encryptedOcrIv' in data) || (data.encryptedOcrIv is string && data.encryptedOcrIv.size() <= 64)) &&
+             (!('encryptedTitle' in data) || (data.encryptedTitle is string && data.encryptedTitle.size() <= 1024)) &&
+             (!('encryptedTitleIv' in data) || (data.encryptedTitleIv is string && data.encryptedTitleIv.size() <= 64)) &&
+             data.cipherUsed is string && data.cipherUsed in ['AES-256-GCM', 'DEVICE_KEYSTORE'] &&
+             data.vaultProtected is bool &&
+             data.ocrWordCount is int && data.ocrWordCount >= 0 && data.ocrWordCount <= 100000 &&
+             data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 32)) &&
+             (!('cloudTarget' in data) || (data.cloudTarget is string && data.cloudTarget.size() <= 32)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPage(data, userId, documentId) {
+      return data.userId is string && data.userId == userId &&
+             data.documentId is string && data.documentId == documentId &&
+             data.pageIndex is int && data.pageIndex >= 0 && data.pageIndex <= 100 &&
+             data.filterMode is string && data.filterMode in ['ORIGINAL', 'MAGIC_COLOR', 'GRAYSCALE', 'BW_DOCUMENT', 'LIGHTEN'] &&
+             data.rotationDegrees is int && data.rotationDegrees in [0, 90, 180, 270] &&
+             (!('encryptedImageBase64' in data) || (data.encryptedImageBase64 is string && data.encryptedImageBase64.size() <= 250000)) &&
+             (!('encryptedImageIv' in data) || (data.encryptedImageIv is string && data.encryptedImageIv.size() <= 64)) &&
+             (!('encryptedPageOcr' in data) || (data.encryptedPageOcr is string && data.encryptedPageOcr.size() <= 60000)) &&
+             (!('encryptedPageOcrIv' in data) || (data.encryptedPageOcrIv is string && data.encryptedPageOcrIv.size() <= 64)) &&
+             data.widthPx is int && data.widthPx >= 0 && data.widthPx <= 10000 &&
+             data.heightPx is int && data.heightPx >= 0 && data.heightPx <= 10000 &&
+             data.savedToGallery is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/security/{configId} {
+      allow get: if isOwner(userId) && isValidId(configId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       configId == 'vault' &&
+                       incoming().keys().hasAll(['userId', 'saltBase64', 'keyVerifierHash', 'kdfIterations', 'cipherSuite', 'autoLockEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'saltBase64', 'keyVerifierHash', 'kdfIterations', 'cipherSuite', 'autoLockEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidSecurityConfig(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       configId == 'vault' &&
+                       isValidSecurityConfig(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['saltBase64', 'keyVerifierHash', 'kdfIterations', 'cipherSuite', 'autoLockEnabled', 'updatedAt']);
+      allow delete: if isOwner(userId) && configId == 'vault';
+    }
+
+    match /users/{userId}/folders/{folderId} {
+      allow get: if isOwner(userId) && isValidId(folderId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(folderId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'colorHex', 'createdAt', 'updatedAt']) &&
+                       isValidFolder(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(folderId) &&
+                       isValidFolder(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorHex', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(folderId);
+    }
+
+    match /users/{userId}/documents/{documentId} {
+      allow get: if isOwner(userId) && isValidId(documentId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(documentId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'pageCount', 'cipherUsed', 'vaultProtected', 'ocrWordCount', 'tags', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'folderId', 'pageCount', 'encryptedOcrText', 'encryptedOcrIv', 'encryptedTitle', 'encryptedTitleIv', 'cipherUsed', 'vaultProtected', 'ocrWordCount', 'tags', 'cloudTarget', 'createdAt', 'updatedAt']) &&
+                       isValidDocument(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(documentId) &&
+                       isValidDocument(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folderId', 'tags', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pageCount', 'encryptedOcrText', 'encryptedOcrIv', 'ocrWordCount', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['encryptedTitle', 'encryptedTitleIv', 'cipherUsed', 'vaultProtected', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['cloudTarget', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folderId', 'pageCount', 'encryptedOcrText', 'encryptedOcrIv', 'encryptedTitle', 'encryptedTitleIv', 'cipherUsed', 'vaultProtected', 'ocrWordCount', 'tags', 'cloudTarget', 'updatedAt'])
+                       );
+      allow delete: if isOwner(userId) && isValidId(documentId);
+
+      match /pages/{pageId} {
+        allow get: if isOwner(userId) && isValidId(documentId) && isValidId(pageId);
+        allow list: if isOwner(userId) && isValidId(documentId);
+        allow create: if isOwner(userId) &&
+                         isValidId(documentId) &&
+                         isValidId(pageId) &&
+                         incoming().keys().hasAll(['userId', 'documentId', 'pageIndex', 'filterMode', 'rotationDegrees', 'widthPx', 'heightPx', 'savedToGallery', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'documentId', 'pageIndex', 'filterMode', 'rotationDegrees', 'encryptedImageBase64', 'encryptedImageIv', 'encryptedPageOcr', 'encryptedPageOcrIv', 'widthPx', 'heightPx', 'savedToGallery', 'createdAt', 'updatedAt']) &&
+                         isValidPage(incoming(), userId, documentId) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(documentId));
+        allow update: if isOwner(userId) &&
+                         isValidId(documentId) &&
+                         isValidId(pageId) &&
+                         isValidPage(incoming(), userId, documentId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().documentId == existing().documentId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pageIndex', 'filterMode', 'rotationDegrees', 'encryptedImageBase64', 'encryptedImageIv', 'encryptedPageOcr', 'encryptedPageOcrIv', 'widthPx', 'heightPx', 'savedToGallery', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(documentId) && isValidId(pageId);
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ScanVault",
+  "description": "Pemindai dokumen cerdas dengan OCR offline, crop & filter profesional, enkripsi end-to-end, ekspor PDF/DOCX, auto-save JPG ke galeri, dan sinkronisasi cloud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
